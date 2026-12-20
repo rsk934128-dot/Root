@@ -45,6 +45,7 @@ class LauncherPreferences(private val context: Context) {
         val SHOW_TREND_CHART = booleanPreferencesKey("show_trend_chart")
         val SHOW_QUICK_TOOLS = booleanPreferencesKey("show_quick_tools")
         val SHOW_SYSTEM_SHORTCUTS = booleanPreferencesKey("show_system_shortcuts")
+        val SHOW_POWER_RAM_CARD = booleanPreferencesKey("show_power_ram_card")
         val SHOW_VOLUME_MEDIA = booleanPreferencesKey("show_volume_media")
         val SHOW_QUICK_NOTE = booleanPreferencesKey("show_quick_note")
         val QUICK_NOTE_TEXT = stringPreferencesKey("quick_note_text")
@@ -56,6 +57,7 @@ class LauncherPreferences(private val context: Context) {
         val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
         val NIGHT_DIM_ENABLED = booleanPreferencesKey("night_dim_enabled")
         val NIGHT_DIM_STRENGTH = floatPreferencesKey("night_dim_strength")
+        val ULTRA_BATTERY_SAVER = booleanPreferencesKey("ultra_battery_saver")
         val DRAWER_GRID_MODE = booleanPreferencesKey("drawer_grid_mode")
     }
 
@@ -107,6 +109,7 @@ class LauncherPreferences(private val context: Context) {
                 showTrendChart = prefs[Keys.SHOW_TREND_CHART] ?: true,
                 showQuickTools = prefs[Keys.SHOW_QUICK_TOOLS] ?: true,
                 showSystemShortcuts = prefs[Keys.SHOW_SYSTEM_SHORTCUTS] ?: true,
+                showPowerRamCard = prefs[Keys.SHOW_POWER_RAM_CARD] ?: true,
                 showVolumeMedia = prefs[Keys.SHOW_VOLUME_MEDIA] ?: true,
                 showQuickNote = prefs[Keys.SHOW_QUICK_NOTE] ?: true,
                 quickNoteText = prefs[Keys.QUICK_NOTE_TEXT].orEmpty(),
@@ -117,6 +120,7 @@ class LauncherPreferences(private val context: Context) {
                 customLabels = customLabels,
                 nightDimEnabled = prefs[Keys.NIGHT_DIM_ENABLED] ?: false,
                 nightDimStrength = (prefs[Keys.NIGHT_DIM_STRENGTH] ?: 0.34f).coerceIn(0.15f, 0.60f),
+                ultraBatterySaver = prefs[Keys.ULTRA_BATTERY_SAVER] ?: false,
                 appDrawerGridMode = prefs[Keys.DRAWER_GRID_MODE] ?: true
             )
         }
@@ -220,6 +224,26 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setShowSystemShortcuts(show: Boolean) {
         context.launcherDataStore.edit { it[Keys.SHOW_SYSTEM_SHORTCUTS] = show }
+    }
+
+    suspend fun setShowPowerRamCard(show: Boolean) {
+        context.launcherDataStore.edit { it[Keys.SHOW_POWER_RAM_CARD] = show }
+    }
+
+    suspend fun setUltraBatterySaver(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.ULTRA_BATTERY_SAVER] = enabled
+            if (enabled) {
+                prefs[Keys.AMOLED_BLACK] = true
+                prefs[Keys.DARK_MODE] = true
+                prefs[Keys.KEEP_SCREEN_ON] = false
+                prefs[Keys.POLLING_RATE] = PollingRate.SAVER.key
+                prefs[Keys.SHOW_TREND_CHART] = false
+            } else {
+                prefs[Keys.POLLING_RATE] = PollingRate.NORMAL.key
+                prefs[Keys.SHOW_TREND_CHART] = true
+            }
+        }
     }
 
     suspend fun setShowVolumeMedia(show: Boolean) {
@@ -342,7 +366,7 @@ class LauncherPreferences(private val context: Context) {
         state.customLabels.forEach { (k, v) -> customLabelsObj.put(k, v) }
         val json = JSONObject().apply {
             put("app", "RootDesk")
-            put("version", 5)
+            put("version", 6)
             put("exportedAt", System.currentTimeMillis())
             put("pinnedPackages", JSONArray(state.pinnedPackages))
             put("hiddenPackages", JSONArray(state.hiddenPackages.toList()))
@@ -351,6 +375,7 @@ class LauncherPreferences(private val context: Context) {
             put("showQuickNote", state.showQuickNote)
             put("darkMode", state.darkMode)
             put("amoledBlack", state.amoledBlack)
+            put("ultraBatterySaver", state.ultraBatterySaver)
             put("keepScreenOn", state.keepScreenOn)
             put("nightDimEnabled", state.nightDimEnabled)
             put("nightDimStrength", state.nightDimStrength.toDouble())
@@ -366,6 +391,7 @@ class LauncherPreferences(private val context: Context) {
             put("showTrendChart", state.showTrendChart)
             put("showQuickTools", state.showQuickTools)
             put("showSystemShortcuts", state.showSystemShortcuts)
+            put("showPowerRamCard", state.showPowerRamCard)
             put("showVolumeMedia", state.showVolumeMedia)
             put("appDrawerGridMode", state.appDrawerGridMode)
         }
@@ -455,6 +481,12 @@ class LauncherPreferences(private val context: Context) {
             }
             if (json.has("showSystemShortcuts")) {
                 prefs[Keys.SHOW_SYSTEM_SHORTCUTS] = json.optBoolean("showSystemShortcuts", true)
+            }
+            if (json.has("showPowerRamCard")) {
+                prefs[Keys.SHOW_POWER_RAM_CARD] = json.optBoolean("showPowerRamCard", true)
+            }
+            if (json.has("ultraBatterySaver")) {
+                prefs[Keys.ULTRA_BATTERY_SAVER] = json.optBoolean("ultraBatterySaver", false)
             }
             if (json.has("showVolumeMedia")) {
                 prefs[Keys.SHOW_VOLUME_MEDIA] = json.optBoolean("showVolumeMedia", true)

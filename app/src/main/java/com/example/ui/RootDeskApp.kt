@@ -1,6 +1,8 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.LauncherTab
 import com.example.model.ShizukuCommandPresets
+import com.example.model.ShizukuStatus
 import com.example.ui.screens.AppsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
@@ -107,6 +110,18 @@ fun RootDeskApp(
     val ringVolume by viewModel.ringVolume.collectAsStateWithLifecycle()
     val ringMaxVolume by viewModel.ringMaxVolume.collectAsStateWithLifecycle()
     val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
+    val rootManagers by viewModel.rootManagers.collectAsStateWithLifecycle()
+    val rootCheckResult by viewModel.rootCheckResult.collectAsStateWithLifecycle()
+    val isCheckingRoot by viewModel.isCheckingRoot.collectAsStateWithLifecycle()
+    val freezerState by viewModel.freezerState.collectAsStateWithLifecycle()
+    val cpuState by viewModel.cpuState.collectAsStateWithLifecycle()
+    val bootAnimState by viewModel.bootAnimState.collectAsStateWithLifecycle()
+    val seLinuxState by viewModel.seLinuxState.collectAsStateWithLifecycle()
+    val hostsState by viewModel.hostsState.collectAsStateWithLifecycle()
+    val kernelState by viewModel.kernelState.collectAsStateWithLifecycle()
+    val rootBridgeState by viewModel.rootBridgeState.collectAsStateWithLifecycle()
+    val simCallState by viewModel.simCallState.collectAsStateWithLifecycle()
+    val powerRamState by viewModel.powerRamState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(LauncherTab.HOME) }
@@ -116,9 +131,11 @@ fun RootDeskApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val reportCopiedText = stringResource(R.string.system_report_copied)
+    val rootReportCopiedText = stringResource(R.string.root_checker_report_copied)
     val shareChooserTitle = stringResource(R.string.system_share_chooser)
     val adbCopiedText = stringResource(R.string.shizuku_adb_copied)
     val outputCopiedText = stringResource(R.string.shizuku_output_copied)
+    val bridgeSnippetCopiedText = stringResource(R.string.bridge_snippet_copied)
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -136,6 +153,20 @@ fun RootDeskApp(
         }
     }
 
+    val pickBootAnimLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectBootAnimationUri(uri)
+        }
+    }
+
+    val requestPhonePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onPhonePermissionResult(granted)
+    }
+
     // Re-check default home launcher and audio levels whenever returning from system screens
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -143,6 +174,9 @@ fun RootDeskApp(
                 viewModel.refreshDefaultLauncherState()
                 viewModel.refreshAudioLevels()
                 viewModel.refreshShizukuState()
+                viewModel.scanRootManagers()
+                viewModel.refreshPowerSaveState()
+                viewModel.refreshSimCallState()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -273,6 +307,8 @@ fun RootDeskApp(
                                 pinnedApps = pinnedApps,
                                 searchQuery = searchQuery,
                                 settings = settings,
+                                powerRamState = powerRamState,
+                                shizukuReady = shizukuState.status == ShizukuStatus.READY,
                                 torchOn = torchOn,
                                 torchAvailable = torchAvailable,
                                 isDefaultLauncher = isDefaultLauncher,
@@ -299,6 +335,9 @@ fun RootDeskApp(
                                 onToggleNightDim = {
                                     viewModel.setNightDimEnabled(!settings.nightDimEnabled)
                                 },
+                                onCleanRam = viewModel::cleanBackgroundRam,
+                                onToggleUltraBatterySaver = viewModel::setUltraBatterySaver,
+                                onToggleSystemBatterySaver = viewModel::toggleSystemBatterySaver,
                                 onSaveQuickNote = viewModel::setQuickNoteText,
                                 onOpenSystemAction = viewModel::openSystemAction,
                                 onSetDefaultLauncher = viewModel::openHomeSettings
@@ -335,6 +374,23 @@ fun RootDeskApp(
                             LauncherTab.SYSTEM -> SystemScreen(
                                 telemetry = telemetry,
                                 shizukuState = shizukuState,
+                                powerRamState = powerRamState,
+                                ultraBatterySaverOn = settings.ultraBatterySaver,
+                                rootManagers = rootManagers,
+                                rootCheckResult = rootCheckResult,
+                                isCheckingRoot = isCheckingRoot,
+                                freezerState = freezerState,
+                                cpuState = cpuState,
+                                bootAnimState = bootAnimState,
+                                bootAnimAllowedTargets = viewModel.bootAnimAllowedTargets,
+                                seLinuxState = seLinuxState,
+                                hostsState = hostsState,
+                                kernelState = kernelState,
+                                allowedReadAheadKb = viewModel.allowedReadAheadKb,
+                                rootBridgeState = rootBridgeState,
+                                installedApps = apps,
+                                rootBridgeApiSnippet = viewModel.rootBridgeApiSnippet,
+                                simCallState = simCallState,
                                 onRefresh = viewModel::refreshTelemetry,
                                 onCopyReport = {
                                     val report = viewModel.buildSystemReport()
@@ -356,6 +412,48 @@ fun RootDeskApp(
                                         )
                                     }
                                 },
+                                onVerifyRootAccess = viewModel::verifyRootAccess,
+                                onCopyRootCheckReport = {
+                                    val report = viewModel.buildRootCheckReport()
+                                    if (report != null) {
+                                        clipboard.setText(AnnotatedString(report))
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(rootReportCopiedText)
+                                        }
+                                    }
+                                },
+                                onLoadFreezerApps = viewModel::loadSystemAppsForFreezer,
+                                onFreezerSearchChange = viewModel::updateFreezerSearch,
+                                onFreezerFilterSelect = viewModel::selectFreezerFilter,
+                                onFreezerAction = viewModel::performBloatAction,
+                                onRefreshCpu = { viewModel.refreshCpuClusters(allowRootFallback = true) },
+                                onApplyCpuProfile = viewModel::applyCpuProfile,
+                                onApplyCpuCluster = viewModel::applyCpuClusterSettings,
+                                onResetCpuDefaults = viewModel::resetCpuToDefaults,
+                                onPickBootAnimZip = {
+                                    pickBootAnimLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                                },
+                                onToggleBootAnimPlay = viewModel::toggleBootAnimPreviewPlay,
+                                onSelectBootAnimTarget = viewModel::selectBootAnimTarget,
+                                onInstallBootAnim = viewModel::installSelectedBootAnimation,
+                                onRestoreBootAnimBackup = viewModel::restoreBootAnimationBackup,
+                                onRefreshSeLinux = { viewModel.refreshSeLinuxState(allowRootFallback = true) },
+                                onSetSeLinuxEnforcing = { viewModel.setSeLinuxMode(enforcing = true) },
+                                onSetSeLinuxPermissive = { viewModel.setSeLinuxMode(enforcing = false) },
+                                onRefreshHosts = viewModel::refreshHostsBlockerState,
+                                onSelectHostsSource = viewModel::selectHostsSource,
+                                onUpdateRemoteHosts = viewModel::updateRemoteHostsList,
+                                onApplyHosts = viewModel::applyHostsBlocklist,
+                                onRestoreHosts = viewModel::disableAndRestoreHosts,
+                                onAddCustomBlock = viewModel::addCustomBlockDomain,
+                                onRemoveCustomBlock = viewModel::removeCustomBlockDomain,
+                                onAddWhitelist = viewModel::addWhitelistDomain,
+                                onRemoveWhitelist = viewModel::removeWhitelistDomain,
+                                onRefreshKernel = { viewModel.refreshKernelTweaks(allowRootFallback = true) },
+                                onApplyKernelPreset = viewModel::applyKernelPreset,
+                                onApplyBlockIo = viewModel::applyBlockDeviceIo,
+                                onApplyLmkPreset = viewModel::applyLmkAggressiveness,
+                                onApplyVmTunables = viewModel::applyVmMemoryTunables,
                                 onOpenWifiSettings = {
                                     viewModel.openSystemAction(Settings.ACTION_WIFI_SETTINGS)
                                 },
@@ -378,7 +476,38 @@ fun RootDeskApp(
                                         snackbarHostState.showSnackbar(outputCopiedText)
                                     }
                                 },
-                                onClearShizukuOutput = viewModel::clearShizukuOutput
+                                onClearShizukuOutput = viewModel::clearShizukuOutput,
+                                onCleanRam = viewModel::cleanBackgroundRam,
+                                onToggleUltraBatterySaver = viewModel::setUltraBatterySaver,
+                                onToggleSystemBatterySaver = viewModel::toggleSystemBatterySaver,
+                                onRescanRootManagers = viewModel::scanRootManagers,
+                                onOpenRootManager = viewModel::openRootManager,
+                                onOpenOfficialUrl = { url ->
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                },
+                                onSetBridgeEnabled = viewModel::setRootBridgeEnabled,
+                                onAuthorizeBridgeApp = viewModel::authorizeBridgeApp,
+                                onToggleBridgeScope = viewModel::toggleBridgeAppScope,
+                                onRemoveBridgeApp = viewModel::removeBridgeApp,
+                                onRevokeAllBridgeAccess = viewModel::revokeAllBridgeAccess,
+                                onClearBridgeAudit = viewModel::clearBridgeAuditLog,
+                                onCopyBridgeSnippet = { snippet ->
+                                    clipboard.setText(AnnotatedString(snippet))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(bridgeSnippetCopiedText)
+                                    }
+                                },
+                                onRequestPhonePermission = {
+                                    requestPhonePermLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                                },
+                                onRefreshSimCall = viewModel::refreshSimCallState,
+                                onToggleSimCallBoost = viewModel::setSimCallBoostEnabled,
+                                onSelectSimCallMode = viewModel::selectSimCallPerformanceMode
                             )
 
                             LauncherTab.SETTINGS -> SettingsScreen(
@@ -401,6 +530,7 @@ fun RootDeskApp(
                                 onShowTrendChartChange = viewModel::setShowTrendChart,
                                 onShowQuickToolsChange = viewModel::setShowQuickTools,
                                 onShowSystemShortcutsChange = viewModel::setShowSystemShortcuts,
+                                onShowPowerRamCardChange = viewModel::setShowPowerRamCard,
                                 onShowVolumeMediaChange = viewModel::setShowVolumeMedia,
                                 onShowQuickNoteChange = viewModel::setShowQuickNote,
                                 onClearRecent = viewModel::clearRecentApps,

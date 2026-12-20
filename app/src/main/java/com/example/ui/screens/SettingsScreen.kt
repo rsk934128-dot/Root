@@ -105,6 +105,7 @@ fun SettingsScreen(
     onShowTrendChartChange: (Boolean) -> Unit,
     onShowQuickToolsChange: (Boolean) -> Unit,
     onShowSystemShortcutsChange: (Boolean) -> Unit,
+    onShowPowerRamCardChange: (Boolean) -> Unit,
     onShowVolumeMediaChange: (Boolean) -> Unit,
     onShowQuickNoteChange: (Boolean) -> Unit,
     onClearRecent: () -> Unit,
@@ -620,6 +621,14 @@ fun SettingsScreen(
                             checked = settings.showSystemShortcuts,
                             testTag = "switch_show_system_shortcuts",
                             onCheckedChange = onShowSystemShortcutsChange
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                        SettingSwitchRow(
+                            label = stringResource(R.string.card_toggle_power_ram),
+                            icon = Icons.Rounded.BatterySaver,
+                            checked = settings.showPowerRamCard,
+                            testTag = "switch_show_power_ram",
+                            onCheckedChange = onShowPowerRamCardChange
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                         SettingSwitchRow(

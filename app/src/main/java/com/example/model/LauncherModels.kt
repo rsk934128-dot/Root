@@ -179,6 +179,7 @@ data class LauncherSettingsState(
     val showTrendChart: Boolean = true,
     val showQuickTools: Boolean = true,
     val showSystemShortcuts: Boolean = true,
+    val showPowerRamCard: Boolean = true,
     val showVolumeMedia: Boolean = true,
     val showQuickNote: Boolean = true,
     val quickNoteText: String = "",
@@ -189,5 +190,6 @@ data class LauncherSettingsState(
     val customLabels: Map<String, String> = emptyMap(),
     val nightDimEnabled: Boolean = false,
     val nightDimStrength: Float = 0.34f,
+    val ultraBatterySaver: Boolean = false,
     val appDrawerGridMode: Boolean = true
 )

@@ -22,6 +22,8 @@ import com.example.model.DisplayDiagnostics
 import com.example.model.NetworkDiagnostics
 import com.example.model.RootCheckItem
 import com.example.model.RootEnvironmentInfo
+import com.example.model.RootManagerCatalog
+import com.example.model.RootManagerTool
 import com.example.model.SensorInfo
 import java.io.File
 import java.util.Locale
@@ -386,7 +388,8 @@ class DeviceTelemetryRepository(private val context: Context) {
             "com.topjohnwu.magisk",
             "eu.chainfire.supersu",
             "com.koushikdutta.superuser",
-            "me.weishu.kernelsu"
+            "me.weishu.kernelsu",
+            "me.bmax.apatch"
         )
         val pm = context.packageManager
         return knownManagers.any { pkg ->
@@ -394,6 +397,27 @@ class DeviceTelemetryRepository(private val context: Context) {
                 pm.getPackageInfo(pkg, 0)
                 true
             }.getOrDefault(false)
+        }
+    }
+
+    fun scanInstalledRootManagers(): List<RootManagerTool> {
+        val pm = context.packageManager
+        return RootManagerCatalog.knownManagers.map { tool ->
+            val pkgInfo = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(
+                        tool.packageName,
+                        android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(tool.packageName, 0)
+                }
+            }.getOrNull()
+            tool.copy(
+                isInstalled = pkgInfo != null,
+                versionName = pkgInfo?.versionName.orEmpty()
+            )
         }
     }
 

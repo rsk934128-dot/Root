@@ -191,6 +191,52 @@ class ShizukuManager(private val context: Context) {
         return result
     }
 
+    suspend fun runKillAllCachedProcesses(): ShizukuCommandResult {
+        return runReadOnlyCommand(
+            com.example.model.ShizukuCommandPreset(
+                id = "am_kill_all",
+                labelBn = "ক্যাশড প্রসেস ক্লিন",
+                displayCmd = "am kill-all",
+                descriptionBn = "শুধুমাত্র ব্যাকগ্রাউন্ড ক্যাশড প্রসেসগুলো নিরাপদভাবে বন্ধ করে",
+                args = listOf("am", "kill-all")
+            )
+        )
+    }
+
+    suspend fun setSystemLowPowerMode(enabled: Boolean): ShizukuCommandResult {
+        val value = if (enabled) "1" else "0"
+        return runReadOnlyCommand(
+            com.example.model.ShizukuCommandPreset(
+                id = "low_power_$value",
+                labelBn = if (enabled) "ব্যাটারি সেভার চালু" else "ব্যাটারি সেভার বন্ধ",
+                displayCmd = "settings put global low_power $value",
+                descriptionBn = "Android সিস্টেম ব্যাটারি সেভার মোড পরিবর্তন করুন",
+                args = listOf("settings", "put", "global", "low_power", value)
+            )
+        )
+    }
+
+    suspend fun runValidatedPmCommand(
+        id: String,
+        labelBn: String,
+        displayCmd: String,
+        args: List<String>
+    ): ShizukuCommandResult {
+        val head = args.firstOrNull()
+        require(head == "pm" || head == "cmd") {
+            "Only pm/cmd commands are allowed via runValidatedPmCommand"
+        }
+        return runReadOnlyCommand(
+            com.example.model.ShizukuCommandPreset(
+                id = id,
+                labelBn = labelBn,
+                displayCmd = displayCmd,
+                descriptionBn = labelBn,
+                args = args
+            )
+        )
+    }
+
     private fun executeViaShizukuReflection(
         displayCmd: String,
         cmdArgs: Array<String>,

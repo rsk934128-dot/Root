@@ -48,15 +48,53 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.AppAuthStatus
+import com.example.model.AppEntry
+import com.example.model.BloatAction
+import com.example.model.BlockDeviceIoInfo
+import com.example.model.BootAnimUiState
+import com.example.model.BridgeScope
+import com.example.model.CallPerformanceMode
+import com.example.model.CpuClusterInfo
+import com.example.model.CpuControlUiState
+import com.example.model.CpuProfilePreset
 import com.example.model.DeviceTelemetry
+import com.example.model.HostsBlocklistSource
+import com.example.model.HostsBlockerUiState
+import com.example.model.KernelProfilePreset
+import com.example.model.KernelTweakUiState
+import com.example.model.LmkAggressiveness
+import com.example.model.ManagedSystemApp
+import com.example.model.PowerRamUiState
+import com.example.model.RootBinaryCheckResult
+import com.example.model.RootBridgeUiState
 import com.example.model.RootCheckItem
+import com.example.model.RootManagerTool
+import com.example.model.SeLinuxUiState
 import com.example.model.SensorInfo
 import com.example.model.ShizukuCommandPreset
 import com.example.model.ShizukuState
+import com.example.model.ShizukuStatus
+import com.example.model.SimCallApiUiState
+import com.example.model.SystemAppFilter
+import com.example.model.SystemAppManagerUiState
+import com.example.ui.components.BootAnimationCard
 import com.example.ui.components.ConsoleSectionHeader
+import com.example.ui.components.CpuControlCard
+import com.example.ui.components.HostsBlockerCard
+import com.example.ui.components.KernelTweakCard
 import com.example.ui.components.NetworkDiagnosticsCard
+import com.example.ui.components.PowerRamControlCard
 import com.example.ui.components.ResourceProgressBar
+import com.example.ui.components.RootAccessCheckerCard
+import com.example.ui.components.RootBridgeCard
+import com.example.ui.components.RootBridgeManagerDialog
+import com.example.ui.components.RootManagerHubCard
+import com.example.ui.components.SeLinuxCard
 import com.example.ui.components.ShizukuCard
+import com.example.ui.components.SimCallApiCard
+import com.example.ui.components.SystemAppFreezerCard
+import com.example.ui.components.SystemAppFreezerDialog
 import com.example.ui.components.formatBytesShort
 import com.example.ui.components.formatUptime
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -66,9 +104,58 @@ import java.util.Locale
 fun SystemScreen(
     telemetry: DeviceTelemetry,
     shizukuState: ShizukuState,
+    powerRamState: PowerRamUiState,
+    ultraBatterySaverOn: Boolean,
+    rootManagers: List<RootManagerTool>,
+    rootCheckResult: RootBinaryCheckResult?,
+    isCheckingRoot: Boolean,
+    freezerState: SystemAppManagerUiState,
+    cpuState: CpuControlUiState,
+    bootAnimState: BootAnimUiState,
+    bootAnimAllowedTargets: List<String>,
+    seLinuxState: SeLinuxUiState,
+    hostsState: HostsBlockerUiState,
+    kernelState: KernelTweakUiState,
+    allowedReadAheadKb: List<Int>,
+    rootBridgeState: RootBridgeUiState,
+    installedApps: List<AppEntry>,
+    rootBridgeApiSnippet: String,
+    simCallState: SimCallApiUiState,
     onRefresh: () -> Unit,
     onCopyReport: () -> Unit,
     onShareReport: () -> Unit,
+    onVerifyRootAccess: () -> Unit,
+    onCopyRootCheckReport: () -> Unit,
+    onLoadFreezerApps: () -> Unit,
+    onFreezerSearchChange: (String) -> Unit,
+    onFreezerFilterSelect: (SystemAppFilter) -> Unit,
+    onFreezerAction: (ManagedSystemApp, BloatAction) -> Unit,
+    onRefreshCpu: () -> Unit,
+    onApplyCpuProfile: (CpuProfilePreset) -> Unit,
+    onApplyCpuCluster: (CpuClusterInfo, String, Long, Long) -> Unit,
+    onResetCpuDefaults: () -> Unit,
+    onPickBootAnimZip: () -> Unit,
+    onToggleBootAnimPlay: () -> Unit,
+    onSelectBootAnimTarget: (String) -> Unit,
+    onInstallBootAnim: () -> Unit,
+    onRestoreBootAnimBackup: () -> Unit,
+    onRefreshSeLinux: () -> Unit,
+    onSetSeLinuxEnforcing: () -> Unit,
+    onSetSeLinuxPermissive: () -> Unit,
+    onRefreshHosts: () -> Unit,
+    onSelectHostsSource: (HostsBlocklistSource) -> Unit,
+    onUpdateRemoteHosts: () -> Unit,
+    onApplyHosts: () -> Unit,
+    onRestoreHosts: () -> Unit,
+    onAddCustomBlock: (String) -> Unit,
+    onRemoveCustomBlock: (String) -> Unit,
+    onAddWhitelist: (String) -> Unit,
+    onRemoveWhitelist: (String) -> Unit,
+    onRefreshKernel: () -> Unit,
+    onApplyKernelPreset: (KernelProfilePreset) -> Unit,
+    onApplyBlockIo: (BlockDeviceIoInfo, String, Int) -> Unit,
+    onApplyLmkPreset: (LmkAggressiveness) -> Unit,
+    onApplyVmTunables: (Int, Int) -> Unit,
     onOpenWifiSettings: () -> Unit,
     onRefreshShizuku: () -> Unit,
     onRequestShizukuPermission: () -> Unit,
@@ -78,9 +165,28 @@ fun SystemScreen(
     onRunShizukuCommand: (ShizukuCommandPreset) -> Unit,
     onCopyShizukuOutput: (String) -> Unit,
     onClearShizukuOutput: () -> Unit,
+    onCleanRam: () -> Unit,
+    onToggleUltraBatterySaver: (Boolean) -> Unit,
+    onToggleSystemBatterySaver: () -> Unit,
+    onRescanRootManagers: () -> Unit,
+    onOpenRootManager: (RootManagerTool) -> Unit,
+    onOpenOfficialUrl: (String) -> Unit,
+    onSetBridgeEnabled: (Boolean) -> Unit,
+    onAuthorizeBridgeApp: (String, String, AppAuthStatus, Set<BridgeScope>) -> Unit,
+    onToggleBridgeScope: (String, BridgeScope) -> Unit,
+    onRemoveBridgeApp: (String) -> Unit,
+    onRevokeAllBridgeAccess: () -> Unit,
+    onClearBridgeAudit: () -> Unit,
+    onCopyBridgeSnippet: (String) -> Unit,
+    onRequestPhonePermission: () -> Unit,
+    onRefreshSimCall: () -> Unit,
+    onToggleSimCallBoost: (Boolean) -> Unit,
+    onSelectSimCallMode: (CallPerformanceMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAllSensors by remember { mutableStateOf(false) }
+    var showFreezerDialog by remember { mutableStateOf(false) }
+    var showBridgeDialog by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -224,6 +330,156 @@ fun SystemScreen(
             }
         }
 
+        // Direct Root Access Checker (su binary + su -c id verification)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_root_access_checker))
+                RootAccessCheckerCard(
+                    result = rootCheckResult,
+                    isChecking = isCheckingRoot,
+                    onVerifyClick = onVerifyRootAccess,
+                    onCopyReportClick = onCopyRootCheckReport
+                )
+            }
+        }
+
+        // System App Freezer / Safe Uninstaller Card
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_app_freezer))
+                SystemAppFreezerCard(
+                    state = freezerState,
+                    onOpenManager = {
+                        showFreezerDialog = true
+                        onLoadFreezerApps()
+                    }
+                )
+            }
+        }
+
+        // CPU Frequency & Governor Control Panel (Root)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_cpu_control))
+                CpuControlCard(
+                    state = cpuState,
+                    onRefresh = onRefreshCpu,
+                    onApplyProfile = onApplyCpuProfile,
+                    onApplyCluster = onApplyCpuCluster,
+                    onResetDefaults = onResetCpuDefaults
+                )
+            }
+        }
+
+        // Custom Boot Animation Preview & Root Installer Card
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_boot_anim))
+                BootAnimationCard(
+                    state = bootAnimState,
+                    allowedTargets = bootAnimAllowedTargets,
+                    onPickZip = onPickBootAnimZip,
+                    onTogglePlay = onToggleBootAnimPlay,
+                    onSelectTarget = onSelectBootAnimTarget,
+                    onInstallClick = onInstallBootAnim,
+                    onRestoreBackupClick = onRestoreBootAnimBackup
+                )
+            }
+        }
+
+        // SELinux Security Policy Enforcer & Mode Switcher (Root)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_selinux_control))
+                SeLinuxCard(
+                    state = seLinuxState,
+                    onRefresh = onRefreshSeLinux,
+                    onSetEnforcing = onSetSeLinuxEnforcing,
+                    onSetPermissive = onSetSeLinuxPermissive
+                )
+            }
+        }
+
+        // System-wide Hosts File Ad-Blocker (/etc/hosts via Root)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_hosts_blocker))
+                HostsBlockerCard(
+                    state = hostsState,
+                    onRefresh = onRefreshHosts,
+                    onSelectSource = onSelectHostsSource,
+                    onUpdateRemoteList = onUpdateRemoteHosts,
+                    onApplyBlocklist = onApplyHosts,
+                    onDisableAndRestore = onRestoreHosts,
+                    onAddCustomBlock = onAddCustomBlock,
+                    onRemoveCustomBlock = onRemoveCustomBlock,
+                    onAddWhitelist = onAddWhitelist,
+                    onRemoveWhitelist = onRemoveWhitelist
+                )
+            }
+        }
+
+        // Kernel I/O Scheduler, Read-Ahead & LMK / VM Tweak Manager (Root)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_kernel_tweaks))
+                KernelTweakCard(
+                    state = kernelState,
+                    allowedReadAheadKb = allowedReadAheadKb,
+                    onRefresh = onRefreshKernel,
+                    onApplyPreset = onApplyKernelPreset,
+                    onApplyBlockIo = onApplyBlockIo,
+                    onApplyLmkPreset = onApplyLmkPreset,
+                    onApplyVmTunables = onApplyVmTunables
+                )
+            }
+        }
+
+        // RootDesk API Bridge (Default-Deny IPC Broker for Installed Apps)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_root_bridge))
+                RootBridgeCard(
+                    state = rootBridgeState,
+                    onToggleEnabled = onSetBridgeEnabled,
+                    onOpenManager = { showBridgeDialog = true },
+                    onRevokeAll = onRevokeAllBridgeAccess
+                )
+            }
+        }
+
+        // SIM Call-State API & Equal App Performance Boost
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_sim_call_api))
+                SimCallApiCard(
+                    state = simCallState,
+                    onRequestPhonePermission = onRequestPhonePermission,
+                    onRefresh = onRefreshSimCall,
+                    onToggleCallBoost = onToggleSimCallBoost,
+                    onSelectPerformanceMode = onSelectSimCallMode,
+                    onOpenBridgeManager = { showBridgeDialog = true }
+                )
+            }
+        }
+
+        // Battery Saver & RAM Cleaner Card
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_power_ram))
+                PowerRamControlCard(
+                    telemetry = telemetry,
+                    powerRamState = powerRamState,
+                    ultraBatterySaverOn = ultraBatterySaverOn,
+                    shizukuReady = shizukuState.status == ShizukuStatus.READY,
+                    compact = false,
+                    onCleanRam = onCleanRam,
+                    onToggleUltraBatterySaver = onToggleUltraBatterySaver,
+                    onToggleSystemBatterySaver = onToggleSystemBatterySaver
+                )
+            }
+        }
+
         // Shizuku Privileged Console & Safe Command Runner
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -238,6 +494,21 @@ fun SystemScreen(
                     onRunCommand = onRunShizukuCommand,
                     onCopyOutput = onCopyShizukuOutput,
                     onClearOutput = onClearShizukuOutput
+                )
+            }
+        }
+
+        // Root & Privilege Managers Hub (Magisk, KernelSU, APatch, SuperSU, Shizuku)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleSectionHeader(title = stringResource(R.string.section_root_hub))
+                RootManagerHubCard(
+                    managers = rootManagers,
+                    shizukuState = shizukuState,
+                    onRescan = onRescanRootManagers,
+                    onOpenManager = onOpenRootManager,
+                    onOpenOfficialUrl = onOpenOfficialUrl,
+                    onRequestShizukuPermission = onRequestShizukuPermission
                 )
             }
         }
@@ -453,6 +724,31 @@ fun SystemScreen(
                 }
             }
         }
+    }
+
+    if (showFreezerDialog) {
+        SystemAppFreezerDialog(
+            state = freezerState,
+            onDismiss = { showFreezerDialog = false },
+            onRefresh = onLoadFreezerApps,
+            onSearchChange = onFreezerSearchChange,
+            onFilterSelect = onFreezerFilterSelect,
+            onConfirmAction = onFreezerAction
+        )
+    }
+
+    if (showBridgeDialog) {
+        RootBridgeManagerDialog(
+            state = rootBridgeState,
+            installedApps = installedApps,
+            apiSnippet = rootBridgeApiSnippet,
+            onDismiss = { showBridgeDialog = false },
+            onAuthorizeApp = onAuthorizeBridgeApp,
+            onToggleScope = onToggleBridgeScope,
+            onRemoveApp = onRemoveBridgeApp,
+            onClearAudit = onClearBridgeAudit,
+            onCopySnippet = onCopyBridgeSnippet
+        )
     }
 }
 

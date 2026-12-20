@@ -76,10 +76,12 @@ import com.example.R
 import com.example.model.AppEntry
 import com.example.model.DeviceTelemetry
 import com.example.model.LauncherSettingsState
+import com.example.model.PowerRamUiState
 import com.example.model.TelemetryPoint
 import com.example.ui.components.ConsoleSectionHeader
 import com.example.ui.components.HomeQuickSearchCard
 import com.example.ui.components.LiveTrendChartCard
+import com.example.ui.components.PowerRamControlCard
 import com.example.ui.components.QuickMemoCard
 import com.example.ui.components.QuickToolTile
 import com.example.ui.components.RenameAppLabelDialog
@@ -104,6 +106,8 @@ fun HomeScreen(
     pinnedApps: List<AppEntry>,
     searchQuery: String,
     settings: LauncherSettingsState,
+    powerRamState: PowerRamUiState,
+    shizukuReady: Boolean,
     torchOn: Boolean,
     torchAvailable: Boolean,
     isDefaultLauncher: Boolean,
@@ -126,6 +130,9 @@ fun HomeScreen(
     onToggleTorch: () -> Unit,
     onToggleKeepAwake: () -> Unit,
     onToggleNightDim: () -> Unit,
+    onCleanRam: () -> Unit,
+    onToggleUltraBatterySaver: (Boolean) -> Unit,
+    onToggleSystemBatterySaver: () -> Unit,
     onSaveQuickNote: (String) -> Unit,
     onOpenSystemAction: (String) -> Unit,
     onSetDefaultLauncher: () -> Unit,
@@ -373,6 +380,25 @@ fun HomeScreen(
                     SystemShortcutsGridCard(
                         compact = settings.compactMode,
                         onOpenSystemAction = onOpenSystemAction
+                    )
+                }
+            }
+        }
+
+        // Battery Saver & RAM Cleaner Card
+        if (settings.showPowerRamCard) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ConsoleSectionHeader(title = stringResource(R.string.section_power_ram))
+                    PowerRamControlCard(
+                        telemetry = telemetry,
+                        powerRamState = powerRamState,
+                        ultraBatterySaverOn = settings.ultraBatterySaver,
+                        shizukuReady = shizukuReady,
+                        compact = settings.compactMode,
+                        onCleanRam = onCleanRam,
+                        onToggleUltraBatterySaver = onToggleUltraBatterySaver,
+                        onToggleSystemBatterySaver = onToggleSystemBatterySaver
                     )
                 }
             }
