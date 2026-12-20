@@ -1,0 +1,6 @@
+{
+  "name": "RootDesk",
+  "description": "পুরাতন ও রুট করা অ্যান্ড্রয়েড ডিভাইসের জন্য হালকা, দ্রুত ও নিরাপদ হোম লাঞ্চার এবং রিয়েল-টাইম সিস্টেম মনিটর কনসোল।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

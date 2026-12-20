@@ -1,0 +1,160 @@
+name: RootDesk Android APK Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Release tag / version (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+      create_release:
+        description: "Publish a GitHub Release with APK attached"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Publish RootDesk APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve release version name
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.version_name }}" ]]; then
+            VERSION="${{ inputs.version_name }}"
+          else
+            VERSION="v1.0.0-${GITHUB_RUN_NUMBER}"
+          fi
+          CLEAN_VERSION="${VERSION#v}"
+          echo "tag=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "clean=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: ${VERSION}"
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Check signing secrets & prepare keystores
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p release-assets
+
+          # Prepare debug.keystore so Gradle debugConfig is always valid
+          if [[ ! -f debug.keystore ]]; then
+            if [[ -s debug.keystore.base64 ]]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          # Use signed release keystore if GitHub Secrets are configured
+          if [[ -n "$KEYSTORE_BASE64" && -n "$STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/upload-keystore.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=${RUNNER_TEMP}/upload-keystore.jks" >> "$GITHUB_OUTPUT"
+            echo "Signed release keystore detected."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No release keystore secrets found; will build installable debug APK."
+          fi
+
+      - name: Build signed Release APK & AAB
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease bundleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/RootDesk-${{ steps.meta.outputs.tag }}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release-assets/RootDesk-${{ steps.meta.outputs.tag }}.aab"
+
+      - name: Build installable Debug APK (fallback when release secrets are not set)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/RootDesk-${{ steps.meta.outputs.tag }}-debug.apk"
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum *.apk *.aab 2>/dev/null > SHA256SUMS.txt || sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RootDesk-${{ steps.meta.outputs.tag }}
+          path: release-assets/*
+          retention-days: 30
+
+      - name: Prepare Release Notes
+        id: notes
+        shell: bash
+        run: |
+          SIGNED="${{ steps.signing.outputs.signed }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          {
+            echo "## RootDesk ${TAG}"
+            echo ""
+            if [[ "$SIGNED" == "true" ]]; then
+              echo "- **বৈশিষ্ট্য:** Signed Release APK এবং Play Store-উপযোগী AAB সংযুক্ত করা হয়েছে।"
+            else
+              echo "- **বৈশিষ্ট্য:** ইনস্টলযোগ্য Debug APK সংযুক্ত করা হয়েছে (Signed Release বানাতে GitHub Secrets-এ keystore যোগ করুন)।"
+            fi
+            echo "- **SHA-256 চেকসাম:** ফাইল যাচাইয়ের জন্য `SHA256SUMS.txt` সংযুক্ত করা হয়েছে।"
+            echo "- **নিরাপত্তা:** Read-Only রুট চেক ও Shizuku API (13.1.5) সমর্থিত।"
+          } > release-notes.md
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "RootDesk ${{ steps.meta.outputs.tag }}"
+          body_path: release-notes.md
+          generate_release_notes: true
+          files: release-assets/*
